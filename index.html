@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Marellowe Commission Price Estimator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&family=Patrick+Hand&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --text: #6b4551; --muted: #8a6571;
+      --pink: #ffc4d6; --pink-soft: #ffe8ef; --pink-line: #f4a6c0; --rose: #d9628d; --outline: #ec8fb0;
+      --yellow: #ffe27a; --yellow-pale: #fff3b8; --paper: #fff6c9;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    html, body { background: #fff; }
+    body {
+      margin: 0; min-height: 100vh; color: var(--text);
+      font-family: 'Nunito', system-ui, sans-serif; line-height: 1.45;
+    }
+    .wrap { position: relative; z-index: 1; max-width: 1040px; margin: 0 auto; padding: 40px 20px 120px; }
+    h1 { font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: clamp(28px, 4.4vw, 40px); margin: 0 0 32px; }
+    h1::after { content: ' ✿'; color: var(--pink-line); }
+    .layout { display: grid; gap: 32px; grid-template-columns: 1fr 340px; align-items: start; }
+    @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+
+    /* decals */
+    .stickers { display: flex; gap: 10px; margin-bottom: 14px; }
+    .stickers svg { width: 32px; height: 32px; }
+    .stickers svg:nth-child(odd) { transform: rotate(-9deg); }
+    .stickers svg:nth-child(even) { transform: rotate(8deg) translateY(2px); }
+    .fixed-decal { display: none; position: fixed; z-index: 0; pointer-events: none; transform: rotate(var(--r, 0deg)); }
+    @media (min-width: 1180px) { .fixed-decal { display: block; } }
+    @keyframes bob { 0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); } 50% { transform: translateY(-7px) rotate(var(--r, 0deg)); } }
+    .bob { animation: bob 4.5s ease-in-out infinite; }
+    @media (prefers-reduced-motion: reduce) { .bob { animation: none; } }
+
+    /* step 0: choose the commission type */
+    .choices { display: grid; gap: 24px; grid-template-columns: 1fr 1fr; }
+    @media (max-width: 700px) { .choices { grid-template-columns: 1fr; } }
+    .choice {
+      position: relative; text-align: left; padding: 28px 26px; color: var(--text); cursor: pointer; font: inherit;
+      background: #fff; border: 2px solid var(--pink-line); border-radius: 28px; box-shadow: 6px 6px 0 var(--pink-soft);
+      transition: transform .15s, box-shadow .15s, background .15s;
+    }
+    .choice:hover { background: var(--yellow-pale); transform: translate(-2px, -2px); box-shadow: 8px 8px 0 var(--pink); }
+    .choice:focus-visible { outline: 3px solid var(--rose); outline-offset: 3px; }
+    .choice .title { display: block; padding-right: 72px; font-family: 'Fredoka', sans-serif; font-size: 24px; font-weight: 600; }
+    .choice .desc { display: block; padding-right: 72px; margin: 6px 0 18px; color: var(--muted); }
+    .choice .from { display: inline-block; padding: 3px 14px; font-weight: 700; background: var(--yellow); border: 2px solid var(--pink-line); border-radius: 999px; }
+    .choice .icon { position: absolute; top: 20px; right: 20px; width: 66px; height: 66px; transform: rotate(8deg); transition: transform .2s; }
+    .choice:hover .icon { transform: rotate(-6deg) scale(1.1); }
+
+    /* flow header with back button */
+    .flowhead { display: flex; align-items: center; gap: 16px; margin-bottom: 28px; }
+    .back {
+      flex: none; white-space: nowrap; padding: 8px 18px; color: var(--text); background: #fff; cursor: pointer;
+      border: 2px solid var(--pink-line); border-radius: 999px; font: 700 15px 'Nunito', sans-serif;
+    }
+    .back:hover { background: var(--pink-soft); }
+    .back:focus-visible { outline: 3px solid var(--rose); outline-offset: 3px; }
+    .flowhead h2 { margin: 0; font-family: 'Fredoka', sans-serif; font-size: 24px; font-weight: 600; }
+
+    fieldset {
+      margin: 0 0 30px; padding: 30px 22px 22px; min-width: 0;
+      border: 2px solid var(--pink-line); border-radius: 28px; background: #fff; box-shadow: 5px 5px 0 var(--pink-soft);
+    }
+    legend {
+      margin-left: 6px; padding: 3px 16px; font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 19px;
+      background: var(--yellow-pale); border: 2px solid var(--pink-line); border-radius: 999px;
+    }
+    .hint { margin: 0 0 16px; color: var(--muted); }
+    .warn { min-height: 20px; margin: 12px 0 0; color: var(--rose); font-size: 14px; font-weight: 700; }
+
+    .opt { display: block; margin-bottom: 10px; cursor: pointer; }
+    .opt:last-child { margin-bottom: 0; }
+    .opt input { position: absolute; opacity: 0; pointer-events: none; }
+    .opt .row {
+      display: flex; align-items: center; gap: 14px; padding: 16px 18px;
+      background: #fff; border: 2px solid var(--pink-soft); border-radius: 18px;
+      transition: background .15s, border-color .15s;
+    }
+    .opt:hover .row { border-color: var(--pink-line); }
+    .opt input:checked + .row { background: var(--pink-soft); border-color: var(--rose); }
+    .opt input:focus-visible + .row { outline: 3px solid var(--rose); outline-offset: 3px; }
+    .dot { flex: none; width: 24px; height: 24px; border-radius: 50%; background: #fff; border: 2px solid var(--rose); }
+    .opt input:checked + .row .dot { background: radial-gradient(circle, #fff 0 3.5px, var(--rose) 4.5px); }
+    .dot.sq { border-radius: 8px; display: grid; place-items: center; }
+    .opt input:checked + .row .dot.sq { background: var(--rose); }
+    .opt input:checked + .row .dot.sq::after { content: '✓'; color: #fff; font-weight: 800; font-size: 15px; line-height: 1; }
+    .name { font-size: 17px; font-weight: 700; }
+    .note { color: var(--muted); font-size: 15px; }
+    .price { margin-left: auto; font-weight: 800; font-size: 17px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+    .stepper { display: flex; align-items: center; gap: 14px; }
+    .stepper button {
+      width: 60px; height: 60px; font-size: 26px; color: var(--text); cursor: pointer;
+      background: var(--pink-soft); border: 2px solid var(--rose); border-radius: 50%;
+    }
+    .stepper button:hover { background: var(--pink); }
+    .stepper button:focus-visible { outline: 3px solid var(--rose); outline-offset: 3px; }
+    #qty { width: 56px; text-align: center; font-family: 'Fredoka', sans-serif; font-size: 30px; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    /* hand-drawn receipt */
+    .receipt {
+      position: sticky; top: 28px; transform: rotate(1.2deg);
+      padding: 38px 26px 50px; font-family: 'Patrick Hand', 'Nunito', sans-serif; color: var(--text);
+    }
+    .receipt::before {   /* washi tape */
+      content: ''; position: absolute; z-index: 2; top: -4px; left: 50%; width: 104px; height: 28px;
+      margin-left: -52px; transform: rotate(-4deg); background: rgba(255,226,122,.85); border-radius: 3px;
+    }
+    .shapeWrap {
+      position: absolute; inset: 0;
+      filter: url(#wobble) drop-shadow(2px 0 0 var(--outline)) drop-shadow(-2px 0 0 var(--outline))
+              drop-shadow(0 2px 0 var(--outline)) drop-shadow(0 -2px 0 var(--outline)) drop-shadow(6px 7px 0 var(--pink-soft));
+    }
+    .shape {
+      position: absolute; inset: 0; background: var(--paper);
+      -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 20px 100%;
+      mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / 20px 100%;
+    }
+    .rcat { position: absolute; z-index: 3; top: -30px; right: -6px; width: 60px; height: 60px; transform: rotate(10deg); }
+    .content { position: relative; z-index: 1; }
+    .rtitle { margin: 0; text-align: center; font: 400 30px 'Patrick Hand', sans-serif; }
+    .dash { margin: 14px 0; border-top: 2px dashed rgba(217,98,141,.45); }
+    .lines { font-size: 20px; }
+    .line { display: flex; justify-content: space-between; gap: 14px; padding: 4px 0; }
+    .line span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+    .totalrow > span { font-size: 20px; }
+    .total { font-size: 56px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+    .total.range { font-size: 40px; }
+    .total::after {
+      content: ''; display: block; height: 10px; margin-top: 4px;
+      background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='10' viewBox='0 0 24 10'%3E%3Cpath d='M0 5 Q6 -1 12 5 T24 5' fill='none' stroke='%23f4a6c0' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E") repeat-x;
+    }
+    .copy {
+      width: 100%; margin-top: 22px; padding: 14px; color: var(--text); cursor: pointer;
+      background: var(--yellow); border: 2px solid var(--outline); border-radius: 999px; box-shadow: 3px 3px 0 var(--pink);
+      font: 600 16px 'Fredoka', sans-serif; transition: transform .1s, box-shadow .1s;
+    }
+    .copy:hover { transform: translate(1px, 1px); box-shadow: 2px 2px 0 var(--pink); }
+    .copy:focus-visible { outline: 3px solid var(--rose); outline-offset: 3px; }
+    .msg { min-height: 20px; margin: 8px 0 0; text-align: center; font-size: 17px; color: var(--rose); }
+    .disclaimer { margin: 8px 0 0; color: var(--muted); font-size: 17px; line-height: 1.3; }
+    .thanks { margin: 12px 0 0; text-align: center; font-size: 20px; color: var(--rose); }
+
+    .bar {
+      display: none; position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 20px;
+      background: #fff; border-top: 2px solid var(--pink-line); align-items: center; justify-content: space-between;
+    }
+    .bar button { color: var(--text); background: var(--yellow); padding: 10px 18px; border: 2px solid var(--outline); border-radius: 999px; font: 600 15px 'Fredoka', sans-serif; cursor: pointer; }
+    .bar b { font-family: 'Fredoka', sans-serif; font-size: 22px; font-variant-numeric: tabular-nums; }
+    @media (max-width: 860px) { .bar { display: flex; } .receipt { position: relative; top: 0; margin-top: 8px; transform: rotate(.6deg); } }
+    @media (max-width: 520px) { .opt .row { padding: 14px; gap: 12px; } .name, .price { font-size: 16px; } fieldset { padding: 28px 14px 16px; } .receipt { padding: 34px 20px 46px; } }
+  </style>
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <filter id="wobble" x="-5%" y="-5%" width="110%" height="110%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.03" numOctaves="2" seed="4" result="n"/>
+      <feDisplacementMap in="SourceGraphic" in2="n" scale="5" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </svg>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="heart" viewBox="0 0 48 48"><path style="fill:var(--c,#ffc4d6);stroke:#d9628d;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round" d="M24 41C10 30 6 22 6 16C6 10 11 7 15.5 7C19.5 7 22.5 9.5 24 12.5C25.5 9.5 28.5 7 32.5 7C37 7 42 10 42 16C42 22 38 30 24 41Z"/></symbol>
+      <symbol id="star" viewBox="0 0 48 48"><path style="fill:var(--c,#ffc4d6);stroke:#d9628d;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round" d="M24 5L29.5 17.5L43 19L33 28.5L35.8 42L24 35.2L12.2 42L15 28.5L5 19L18.5 17.5Z"/></symbol>
+      <symbol id="sparkle" viewBox="0 0 48 48"><path style="fill:var(--c,#ffc4d6);stroke:#d9628d;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round" d="M24 4C25.5 16 32 22.5 44 24C32 25.5 25.5 32 24 44C22.5 32 16 25.5 4 24C16 22.5 22.5 16 24 4Z"/></symbol>
+      <symbol id="flower" viewBox="0 0 48 48">
+        <g style="fill:none;stroke:#d9628d;stroke-width:5;stroke-linecap:round"><circle cx="24" cy="11" r="8.5"/><circle cx="36.5" cy="20" r="8.5"/><circle cx="31.7" cy="35" r="8.5"/><circle cx="16.3" cy="35" r="8.5"/><circle cx="11.5" cy="20" r="8.5"/></g>
+        <g style="fill:var(--c,#ffc4d6)"><circle cx="24" cy="11" r="8.5"/><circle cx="36.5" cy="20" r="8.5"/><circle cx="31.7" cy="35" r="8.5"/><circle cx="16.3" cy="35" r="8.5"/><circle cx="11.5" cy="20" r="8.5"/></g>
+        <circle cx="24" cy="24" r="6.5" style="fill:#ffe27a;stroke:#d9628d;stroke-width:2.5"/>
+      </symbol>
+      <symbol id="cloud" viewBox="0 0 48 48"><path style="fill:var(--c,#fff6c9);stroke:#d9628d;stroke-width:2.5;stroke-linejoin:round" d="M12 36C5 36 3 26 11 25C11 16 22 13 26 20C30 14 40 17 38 25C45 25 45 36 38 36Z"/></symbol>
+      <symbol id="bow" viewBox="0 0 48 48">
+        <g style="fill:var(--c,#ffc4d6);stroke:#d9628d;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round"><path d="M24 24C16 14 8 10 6 14C3 20 3 28 6 34C8 38 16 34 24 24Z"/><path d="M24 24C32 14 40 10 42 14C45 20 45 28 42 34C40 38 32 34 24 24Z"/><rect x="19" y="19" width="10" height="10" rx="3.5"/></g>
+      </symbol>
+      <symbol id="paw" viewBox="0 0 48 48">
+        <g style="fill:var(--c,#ffc4d6);stroke:#d9628d;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round"><ellipse cx="24" cy="32" rx="10" ry="8"/><circle cx="10.5" cy="23" r="4.5"/><circle cx="19" cy="14" r="5"/><circle cx="29" cy="14" r="5"/><circle cx="37.5" cy="23" r="4.5"/></g>
+      </symbol>
+      <symbol id="cat" viewBox="0 0 48 48">
+        <g style="fill:#fff;stroke:#d9628d;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round">
+          <path d="M8 24L9 5L22 14Z"/><path d="M40 24L39 5L26 14Z"/><ellipse cx="24" cy="28" rx="18" ry="14"/>
+          <path d="M22 31h4l-2 3z" style="fill:#ffc4d6"/>
+          <path d="M24 34q-3 4-6 1M24 34q3 4 6 1M5 29l8 1M5 36l8-2M43 29l-8 1M43 36l-8-2" fill="none"/>
+        </g>
+        <ellipse cx="12" cy="33" rx="3.5" ry="2.2" style="fill:#ffc4d6;opacity:.55"/><ellipse cx="36" cy="33" rx="3.5" ry="2.2" style="fill:#ffc4d6;opacity:.55"/>
+        <circle cx="17" cy="27" r="2.3" fill="#6b4551"/><circle cx="31" cy="27" r="2.3" fill="#6b4551"/>
+      </symbol>
+      <symbol id="face" viewBox="0 0 48 48">
+        <g style="stroke:#d9628d;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round">
+          <circle cx="8.5" cy="15" r="5.5" style="fill:var(--c,#ffc4d6)"/><circle cx="39.5" cy="15" r="5.5" style="fill:var(--c,#ffc4d6)"/>
+          <circle cx="24" cy="27" r="15.5" style="fill:#ffffff"/>
+          <path d="M8.5 26C6 7 42 7 39.5 26C36 18 29 16 24 16C19 16 12 18 8.5 26Z" style="fill:var(--c,#ffc4d6)"/>
+          <path d="M19 35q5 4 10 0" fill="none"/>
+        </g>
+        <circle cx="18" cy="28" r="2.2" fill="#6b4551"/><circle cx="30" cy="28" r="2.2" fill="#6b4551"/>
+        <ellipse cx="14.5" cy="33" rx="3" ry="2" style="fill:#ffc4d6;opacity:.6"/><ellipse cx="33.5" cy="33" rx="3" ry="2" style="fill:#ffc4d6;opacity:.6"/>
+      </symbol>
+      <symbol id="scene" viewBox="0 0 48 48">
+        <g style="stroke:#d9628d;stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round">
+          <rect x="5" y="8" width="38" height="32" rx="7" style="fill:#fff6c9"/>
+          <circle cx="17" cy="19" r="5" style="fill:#ffe27a"/>
+          <path d="M5 33Q16 22 26 32Q33 26 43 33V34Q43 40 37 40H11Q5 40 5 34Z" style="fill:#ffc4d6"/>
+          <path d="M28 18C26 18 26 15 29 15C29 12 34 12 35 15C38 15 38 18 35 18Z" style="fill:#fff"/>
+        </g>
+      </symbol>
+    </defs>
+  </svg>
+  <svg class="fixed-decal bob" viewBox="0 0 48 48" aria-hidden="true" focusable="false" style="--c:#ffc4d6;left:30px;top:200px;width:46px;--r:-10deg"><use href="#heart"/></svg>
+  <svg class="fixed-decal" viewBox="0 0 48 48" aria-hidden="true" focusable="false" style="--c:#ffe27a;right:30px;bottom:90px;width:46px;--r:12deg"><use href="#star"/></svg>
+  <div class="wrap">
+    <div class="stickers" aria-hidden="true"><svg class="" viewBox="0 0 48 48" aria-hidden="true" focusable="false" style="--c:#ffc4d6;"><use href="#heart"/></svg><svg class="" viewBox="0 0 48 48" aria-hidden="true" focusable="false" style="--c:#ffe27a;"><use href="#star"/></svg><svg class="" viewBox="0 0 48 48" aria-hidden="true" focusable="false" style="--c:#ffc4d6;"><use href="#sparkle"/></svg></div>
+    <h1>Marellowe Commission Price Estimator</h1>
+
+    <!-- Step 0: choose the type of commission -->
+    <div id="chooser" class="choices">
+      <button type="button" class="choice" data-mode="character">
+        <svg class="icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false" style="--c:#ff8fb3;"><use href="#face"/></svg>
+        <span class="title">Character illustration</span>
+        <span class="desc">Headshot, waist up, thigh up or full body artwork of your characters.</span>
+        <span class="from" id="fromCharacter"></span>
+      </button>
+      <button type="button" class="choice" data-mode="background">
+        <svg class="icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#scene"/></svg>
+        <span class="title">Background illustration</span>
+        <span class="desc">Scenes and environments such as rooms, nature and cities.</span>
+        <span class="from" id="fromBackground"></span>
+      </button>
+    </div>
+
+    <div id="flow" hidden>
+      <div class="flowhead">
+        <button type="button" id="backBtn" class="back">← Back</button>
+        <h2 id="flowTitle"></h2>
+      </div>
+
+      <div class="layout">
+        <div>
+          <!-- Character illustration form -->
+          <div id="formCharacter" hidden>
+            <fieldset>
+              <legend>1. Type of artwork</legend>
+              <div id="artworkList"></div>
+            </fieldset>
+            <fieldset>
+              <legend>2. Number of characters</legend>
+              <p class="hint">Each extra character is charged on top, based on the artwork type.</p>
+              <div class="stepper">
+                <button type="button" id="minus" aria-label="Fewer characters">−</button>
+                <span id="qty" aria-live="polite">1</span>
+                <button type="button" id="plus" aria-label="More characters">+</button>
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>3. Background</legend>
+              <div id="bgList"></div>
+            </fieldset>
+            <fieldset>
+              <legend>4. How you will use it</legend>
+              <div id="usageList"></div>
+            </fieldset>
+          </div>
+
+          <!-- Background illustration form -->
+          <div id="formBackground" hidden>
+            <fieldset>
+              <legend>1. How you will use it</legend>
+              <div id="usageBgList"></div>
+            </fieldset>
+            <fieldset>
+              <legend>2. Type of background</legend>
+              <div id="bgTypeList"></div>
+            </fieldset>
+            <fieldset>
+              <legend>3. Stream assets</legend>
+              <div id="streamList"></div>
+            </fieldset>
+            <fieldset>
+              <legend>4. Additional lighting / Time of the day</legend>
+              <p class="hint" id="lightingHint"></p>
+              <div id="lightingList"></div>
+              <p class="warn" id="lightingMsg" role="status"></p>
+            </fieldset>
+          </div>
+        </div>
+
+        <aside id="summary" class="receipt">
+          <div class="shapeWrap" aria-hidden="true"><div class="shape"></div></div>
+          <svg class="rcat" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><use href="#cat"/></svg>
+          <div class="content">
+            <h2 class="rtitle">Estimated price</h2>
+            <div class="dash"></div>
+            <div id="lines" class="lines" aria-live="polite"></div>
+            <div class="dash"></div>
+            <div class="totalrow">
+              <span>Total</span>
+              <div id="total" class="total"></div>
+            </div>
+            <button type="button" id="copyBtn" class="copy">Copy summary to send the artist</button>
+            <p id="msg" class="msg" role="status"></p>
+            <p class="disclaimer">This is an estimate only. The final price depends on the details of your request and is confirmed by the artist.</p>
+            <p class="thanks">thank you ♡</p>
+          </div>
+        </aside>
+      </div>
+    </div>
+      </div>
+
+  <div class="bar" id="bar" hidden>
+    <div><div class="note">Estimated price</div><b id="totalMobile"></b></div>
+    <button type="button" id="viewSummary">View summary</button>
+  </div>
+
+  <script>
+    /* ===== EDIT YOUR PRICES HERE ===== */
+    const CURRENCY = '$';
+
+    /* --- Character illustration --- */
+    const EXTRA_CHARACTER = 0.8;   // each extra character = 80% of the artwork price
+    const MAX_CHARACTERS = 10;
+
+    const ARTWORK = [
+      { id: 'head',  name: 'Headshot',  note: 'Face and shoulders',  price: 50 },
+      { id: 'waist', name: 'Waist up',  note: 'Down to the waist',   price: 70 },
+      { id: 'thigh', name: 'Thigh up',  note: 'Down to the thighs',  price: 90 },
+      { id: 'full',  name: 'Full body', note: 'The whole character', price: 110 }
+    ];
+
+    // min / max = default price range for that background.
+    // byArtwork = optional price range [min, max] for each artwork type (overrides the default).
+    const BACKGROUNDS = [
+      { id: 'basic',    name: 'Basic background',    note: 'Plain color or transparent',  min: 0,  max: 0 },
+      { id: 'simple',   name: 'Simple background',   note: 'Abstract shapes with few details', min: 10, max: 50 },
+      { id: 'detailed', name: 'Detailed background', note: 'Highly detailed rooms, nature, cities, etc.', min: 60, max: 120,
+        byArtwork: { head: [60, 70], waist: [70, 90], thigh: [90, 110], full: [90, 120] } }
+    ];
+
+    // mult = price multiplier, label = text shown on the option
+    const USAGE = [
+      { id: 'personal',   name: 'Personal use',   note: 'Social posts, personal collection, no income', mult: 1,   label: 'Standard price' },
+      { id: 'commercial', name: 'Commercial use', note: 'Streaming, merchandise, advertising',       mult: 1.5, label: '×1.5' }
+    ];
+
+    /* --- Background illustration --- */
+    const BG_TYPES = [
+      { id: 'normal', name: 'Normal background', note: 'A standard scene, such as a room, nature or a city', price: 200 }
+    ];
+
+    const STREAM = [
+      { id: 'no',  name: 'No',  price: 0, default: true },
+      { id: 'yes', name: 'Yes', price: 20 }
+    ];
+
+    const LIGHTING = [
+      { id: 'sunrise', name: 'Sunrise', default: true },
+      { id: 'noon',    name: 'Noon' },
+      { id: 'sunset',  name: 'Sunset' },
+      { id: 'night',   name: 'Night' }
+    ];
+    // extra price by number of lightings selected: 1 lighting, 2 lightings, 3 lightings, 4 lightings
+    const LIGHTING_PRICES = [0, 40, 80, 120];
+    /* ================================= */
+
+    const $ = id => document.getElementById(id);
+    const money = n => CURRENCY + n.toLocaleString('en-US');
+    const range = (a, b) => a === b ? money(a) : `${money(a)} – ${money(b)}`;
+    const bgRange = (bg, artId) => (bg.byArtwork && bg.byArtwork[artId]) || [bg.min, bg.max];
+
+    function renderOptions(el, name, items, right, type = 'radio') {
+      const hasDefault = items.some(it => it.default);
+      el.innerHTML = items.map((it, i) => {
+        const on = type === 'radio' ? (hasDefault ? it.default : i === 0) : !!it.default;
+        return `
+        <label class="opt">
+          <input type="${type}" name="${name}" value="${it.id}" ${on ? 'checked' : ''}>
+          <span class="row">
+            <span class="dot${type === 'checkbox' ? ' sq' : ''}"></span>
+            <span><span class="name">${it.name}</span>${it.note ? `<br><span class="note">${it.note}</span>` : ''}</span>
+            <span class="price">${right(it)}</span>
+          </span>
+        </label>`;
+      }).join('');
+    }
+
+    renderOptions($('artworkList'), 'artwork', ARTWORK, a => money(a.price));
+    renderOptions($('bgList'), 'bg', BACKGROUNDS, b => `<span data-bg="${b.id}"></span>`);
+    renderOptions($('usageList'), 'usage', USAGE, u => u.label);
+    renderOptions($('bgTypeList'), 'bgtype', BG_TYPES, t => `<span data-base="${t.price}"></span>`);
+    renderOptions($('streamList'), 'stream', STREAM, s => s.price ? `<span data-base="${s.price}" data-prefix="+"></span>` : '');
+    renderOptions($('lightingList'), 'lighting', LIGHTING, () => '', 'checkbox');
+    renderOptions($('usageBgList'), 'usageBg', USAGE, u => u.label);
+
+    function setLightingHint(mult) {
+      $('lightingHint').textContent = 'Choose at least 1. Price by number selected: ' +
+        LIGHTING_PRICES.map((p, i) => `${i + 1} ${p ? '+' + money(Math.round(p * mult)) : 'included'}`).join(', ') + '.';
+    }
+    setLightingHint(1);
+
+    $('fromCharacter').textContent = 'From ' + money(Math.min(...ARTWORK.map(a => a.price)));
+    $('fromBackground').textContent = 'From ' + money(Math.min(...BG_TYPES.map(t => t.price)));
+
+    const TITLES = { character: 'Character illustration', background: 'Background illustration' };
+    let mode = null, chars = 1, lastSummary = '';
+    const pick = (name, list) => list.find(i => i.id === document.querySelector(`input[name=${name}]:checked`).value);
+
+    // multiplies the running total and adds a row to the summary
+    function applyMult(t, label, mult) {
+      if (mult === 1) return;
+      const addLo = Math.round(t.lo * (mult - 1)), addHi = Math.round(t.hi * (mult - 1));
+      t.lo += addLo; t.hi += addHi;
+      t.rows.push([label, '+' + range(addLo, addHi)]);
+    }
+
+    function calcCharacter() {
+      const art = pick('artwork', ARTWORK), bg = pick('bg', BACKGROUNDS), use = pick('usage', USAGE);
+      const t = { lo: art.price, hi: art.price, rows: [[art.name, money(art.price)]], extras: [`Characters: ${chars}`] };
+
+      if (chars > 1) {
+        const extra = Math.round(art.price * EXTRA_CHARACTER * (chars - 1));
+        t.lo += extra; t.hi += extra;
+        t.rows.push([`${chars - 1} extra character${chars > 2 ? 's' : ''}`, '+' + money(extra)]);
+      }
+
+      const [bgLo, bgHi] = bgRange(bg, art.id);
+      t.lo += bgLo; t.hi += bgHi;
+      t.rows.push([`Background: ${bg.name}`, bgHi === 0 ? 'Free' : '+' + range(bgLo, bgHi)]);
+
+      // show the background prices for the selected artwork type
+      BACKGROUNDS.forEach(b => {
+        const [a, z] = bgRange(b, art.id);
+        document.querySelector(`[data-bg="${b.id}"]`).textContent = z === 0 ? 'Free' : range(a, z);
+      });
+
+      applyMult(t, `${use.name} (${use.label})`, use.mult);
+      t.extras.push(`Usage: ${use.name}`);
+      return t;
+    }
+
+    function calcBackground() {
+      const type = pick('bgtype', BG_TYPES), stream = pick('stream', STREAM), use = pick('usageBg', USAGE);
+      const times = LIGHTING.filter(l => document.querySelector(`input[name=lighting][value=${l.id}]`).checked);
+      const real = n => Math.round(n * use.mult);   // personal use = listed price, commercial use = listed price x multiplier
+
+      // show the real prices on the options and in the lighting hint
+      document.querySelectorAll('#formBackground [data-base]').forEach(el => {
+        el.textContent = (el.dataset.prefix || '') + money(real(+el.dataset.base));
+      });
+      setLightingHint(use.mult);
+
+      const base = real(type.price);
+      const t = { lo: base, hi: base, rows: [[type.name, money(base)]], extras: [] };
+
+      if (stream.price) {
+        const amount = real(stream.price);
+        t.lo += amount; t.hi += amount;
+        t.rows.push(['Stream assets', '+' + money(amount)]);
+      }
+
+      if (times.length) {
+        const extra = real(LIGHTING_PRICES[Math.min(times.length, LIGHTING_PRICES.length) - 1] || 0);
+        t.lo += extra; t.hi += extra;
+        t.rows.push([`Lighting: ${times.map(l => l.name).join(', ')}`, extra ? '+' + money(extra) : 'Included']);
+      }
+
+      t.extras.push(`Usage: ${use.name}`);
+      return t;
+    }
+
+    function calculate() {
+      if (!mode) return;
+      const t = mode === 'character' ? calcCharacter() : calcBackground();
+      const totalText = range(t.lo, t.hi);
+
+      $('total').textContent = totalText;
+      $('total').classList.toggle('range', t.lo !== t.hi);
+      $('totalMobile').textContent = totalText;
+      $('qty').textContent = chars;
+      $('lines').innerHTML = t.rows.map(r => `<div class="line"><span>${r[0]}</span><span>${r[1]}</span></div>`).join('');
+
+      lastSummary = ['Marellowe Commission Estimate', `Type: ${TITLES[mode]}`, '----------------------------',
+        ...t.rows.map(r => `${r[0]}: ${r[1]}`), ...t.extras,
+        '----------------------------', `Estimated price: ${totalText}`,
+        '(Estimate only. Final price confirmed by the artist.)'].join('\n');
+    }
+
+    // Steps are driven by the URL hash (#character / #background), so the browser's Back button works too
+    function route() {
+      const h = location.hash.slice(1);
+      const next = TITLES[h] ? h : null;
+      if (next !== mode) window.scrollTo(0, 0);
+      mode = next;
+      $('chooser').hidden = !!mode;
+      $('flow').hidden = !mode;
+      $('bar').hidden = !mode;
+      $('formCharacter').hidden = mode !== 'character';
+      $('formBackground').hidden = mode !== 'background';
+      if (mode) { $('flowTitle').textContent = TITLES[mode]; calculate(); }
+    }
+
+    function goBack() {
+      // clearing the hash works everywhere, including when the file is opened directly from disk (file://)
+      location.hash = '';
+      route();
+    }
+
+    async function copySummary() {
+      try {
+        await navigator.clipboard.writeText(lastSummary);
+        $('msg').textContent = 'Copied. Paste it into your message to me.';
+      } catch (e) {
+        $('msg').textContent = 'Could not copy. Please copy the summary manually.';
+      }
+      setTimeout(() => $('msg').textContent = '', 3000);
+    }
+
+    document.querySelectorAll('.choice').forEach(b => b.addEventListener('click', () => { location.hash = b.dataset.mode; }));
+    $('backBtn').addEventListener('click', goBack);
+    $('viewSummary').addEventListener('click', () => $('summary').scrollIntoView({ behavior: 'smooth' }));
+    $('minus').addEventListener('click', () => { chars = Math.max(1, chars - 1); calculate(); });
+    $('plus').addEventListener('click', () => { chars = Math.min(MAX_CHARACTERS, chars + 1); calculate(); });
+    $('copyBtn').addEventListener('click', copySummary);
+    document.querySelectorAll('input[type=radio], input[type=checkbox]').forEach(el => el.addEventListener('change', calculate));
+    $('lightingList').addEventListener('change', e => {
+      if (!document.querySelector('input[name=lighting]:checked')) {
+        e.target.checked = true;
+        calculate();
+        $('lightingMsg').textContent = 'Please choose at least 1 time of day.';
+        setTimeout(() => $('lightingMsg').textContent = '', 3000);
+      }
+    });
+    window.addEventListener('hashchange', route);
+    window.addEventListener('popstate', route);
+
+    route();
+  </script>
+</body>
+</html>
